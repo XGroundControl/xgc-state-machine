@@ -1,0 +1,7 @@
+.work/
+.ci/
+build/
+devel/
+install/
+install-root/
+*.deb

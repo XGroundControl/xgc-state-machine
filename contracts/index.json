@@ -1,0 +1,14 @@
+{
+  "schema": "xgc.interfaces.v1",
+  "owner": "xgc-state-machine",
+  "provides": [
+    {
+      "id": "state-machine.owner-loop",
+      "major": 1,
+      "definition": "include/state_machine/owner_loop.hpp",
+      "test": ".xgc2/scripts/smoke_test_installed.sh",
+      "artifact": "libxgc-state-machine-dev"
+    }
+  ],
+  "consumes": []
+}
