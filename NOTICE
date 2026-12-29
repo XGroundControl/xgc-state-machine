@@ -1,0 +1,10 @@
+XGC State Machine
+Copyright (c) 2026 XGC State Machine contributors
+
+The original source files, tests, build scripts and documentation in this
+distribution are covered by LicenseRef-XGC-NonCommercial-1.0. The full
+terms appear in LICENSE. Existing licenses on third-party materials and
+separately supplied tools remain in effect.
+
+The Debian package includes the public headers, CMake package files and
+documentation. The installed copyright file includes the full license text.

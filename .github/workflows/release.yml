@@ -1,0 +1,222 @@
+name: release
+
+on:
+  workflow_dispatch:
+    inputs:
+      expected_version:
+        description: Expected .xgc2/product.yml version
+        required: true
+        type: string
+      expected_source_sha:
+        description: Expected source commit SHA
+        required: true
+        type: string
+      prepare_action:
+        description: Release-train action
+        required: false
+        default: release
+        type: choice
+        options:
+          - release
+          - compatibility-verify
+      apt_overlay_url:
+        description: Optional release-scoped staging APT base URL
+        required: false
+        default: ""
+        type: string
+      dependency_set_digest:
+        description: SHA256 of the resolved release-train dependency set
+        required: false
+        default: ""
+        type: string
+
+permissions:
+  actions: read
+  contents: read
+
+env:
+  XGC2_EXPECTED_VERSION: ${{ inputs.expected_version }}
+  XGC2_EXPECTED_SOURCE_SHA: ${{ inputs.expected_source_sha }}
+  XGC2_APT_OVERLAY_URL: ${{ inputs.apt_overlay_url }}
+  XGC2_DEPENDENCY_SET_DIGEST: ${{ inputs.dependency_set_digest }}
+
+jobs:
+  prepare-contract:
+    name: Validate prepare contract
+    runs-on: ubuntu-latest
+    steps:
+      - name: Validate release-train inputs
+        env:
+          PREPARE_ACTION: ${{ inputs.prepare_action }}
+          APT_OVERLAY_URL: ${{ inputs.apt_overlay_url }}
+          DEPENDENCY_SET_DIGEST: ${{ inputs.dependency_set_digest }}
+        run: |
+          set -euo pipefail
+          case "$PREPARE_ACTION" in
+            release|compatibility-verify) ;;
+            *)
+              echo "unsupported prepare_action: $PREPARE_ACTION" >&2
+              exit 1
+              ;;
+          esac
+          if [[ -n "$DEPENDENCY_SET_DIGEST" && ! "$DEPENDENCY_SET_DIGEST" =~ ^[0-9a-f]{64}$ ]]; then
+            echo "dependency_set_digest must be empty or 64 lowercase hex characters" >&2
+            exit 1
+          fi
+          if [[ -n "$APT_OVERLAY_URL" && ! "$DEPENDENCY_SET_DIGEST" =~ ^[0-9a-f]{64}$ ]]; then
+            echo "apt_overlay_url requires a dependency_set_digest" >&2
+            exit 1
+          fi
+  deb-build-and-smoke:
+    needs: [prepare-contract]
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-latest
+            platform: linux/amd64
+            image: ghcr.io/xgc-team/xgc2-images/xgc2-build-bionic-dev:1.0.0@sha256:3983366073524acad16db1a89da88294975d26fbb178c8cf29c4278803774180
+            distribution: bionic
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+            platform: linux/arm64
+            image: ghcr.io/xgc-team/xgc2-images/xgc2-build-bionic-dev:1.0.0@sha256:3983366073524acad16db1a89da88294975d26fbb178c8cf29c4278803774180
+            distribution: bionic
+          - arch: amd64
+            runner: ubuntu-latest
+            platform: linux/amd64
+            image: ghcr.io/xgc-team/xgc2-images/xgc2-build-focal-dev:1.0.0@sha256:d41236a6f40b6da579558d0d28ff6065eb1b796b043b29d1baafc3f1f6ab4208
+            distribution: focal
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+            platform: linux/arm64
+            image: ghcr.io/xgc-team/xgc2-images/xgc2-build-focal-dev:1.0.0@sha256:d41236a6f40b6da579558d0d28ff6065eb1b796b043b29d1baafc3f1f6ab4208
+            distribution: focal
+          - arch: amd64
+            runner: ubuntu-latest
+            platform: linux/amd64
+            image: ghcr.io/xgc-team/xgc2-images/xgc2-build-jammy-dev:1.0.0@sha256:e55e8ec7adf1429e8c7bff8c5ea3ed27e24870b8d72acf01bde76628547b74d6
+            distribution: jammy
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+            platform: linux/arm64
+            image: ghcr.io/xgc-team/xgc2-images/xgc2-build-jammy-dev:1.0.0@sha256:e55e8ec7adf1429e8c7bff8c5ea3ed27e24870b8d72acf01bde76628547b74d6
+            distribution: jammy
+          - arch: amd64
+            runner: ubuntu-latest
+            platform: linux/amd64
+            image: ghcr.io/xgc-team/xgc2-images/xgc2-build-noble-dev:1.0.0@sha256:c6d65f38a18bf53c3c8826e3bb852775cc7e14d437ec20ec59f4064f83f49f0e
+            distribution: noble
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+            platform: linux/arm64
+            image: ghcr.io/xgc-team/xgc2-images/xgc2-build-noble-dev:1.0.0@sha256:c6d65f38a18bf53c3c8826e3bb852775cc7e14d437ec20ec59f4064f83f49f0e
+            distribution: noble
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+
+      - name: Prepare host manifest directory
+        run: |
+          install -d "$GITHUB_WORKSPACE/.ci/build-manifests"
+
+      - name: Validate release inputs
+        run: |
+          set -euo pipefail
+          product_version="$(awk -F': *' '/^version:[[:space:]]*/ {print $2; exit}' .xgc2/product.yml)"
+          if [[ "${product_version}" != "${XGC2_EXPECTED_VERSION}" ]]; then
+            echo "product.yml version ${product_version} != expected_version ${XGC2_EXPECTED_VERSION}" >&2
+            exit 1
+          fi
+          source_sha="$(git rev-parse HEAD)"
+          if [[ "${source_sha}" != "${XGC2_EXPECTED_SOURCE_SHA}" ]]; then
+            echo "HEAD ${source_sha} != expected_source_sha ${XGC2_EXPECTED_SOURCE_SHA}" >&2
+            exit 1
+          fi
+
+      - name: Run C++ quality gate
+        if: matrix.distribution == 'focal'
+        run: |
+          set -euo pipefail
+          docker pull ghcr.io/xgc-team/xgc2-images/xgc2-build-focal-dev:1.0.0@sha256:d41236a6f40b6da579558d0d28ff6065eb1b796b043b29d1baafc3f1f6ab4208
+          docker run --rm --network none \
+            -v "${GITHUB_WORKSPACE}:/work" -w /work \
+            ghcr.io/xgc-team/xgc2-images/xgc2-build-focal-dev:1.0.0@sha256:d41236a6f40b6da579558d0d28ff6065eb1b796b043b29d1baafc3f1f6ab4208 \
+            bash -lc './.xgc2/scripts/check_cpp_quality.sh'
+
+      - name: Check whitespace
+        run: git -C "${GITHUB_WORKSPACE}" diff --check HEAD
+
+      - name: Package compliance
+        run: |
+          set -euo pipefail
+          cd "${GITHUB_WORKSPACE}"
+          ./.xgc2/scripts/check_package_compliance.sh
+
+      - name: Build deb and run installed smoke test
+        run: |
+          set -euo pipefail
+          docker run --rm --network none \
+            -e XGC2_APT_OVERLAY_URL="${XGC2_APT_OVERLAY_URL:-}" \
+            --platform "${{ matrix.platform }}" \
+            -e PACKAGE_DISTRIBUTION="${{ matrix.distribution }}" \
+            -v "${GITHUB_WORKSPACE}:/work" \
+            -w /work \
+            "${{ matrix.image }}" \
+            bash -lc '
+              set -euo pipefail
+              export DEBIAN_FRONTEND=noninteractive
+              for pkg in \
+                build-essential \
+                ca-certificates \
+                cmake \
+                dpkg-dev \
+                fakeroot \
+                file \
+                git \
+                libgtest-dev
+              do
+                if ! dpkg -s "${pkg}" >/dev/null 2>&1; then
+                  echo "image is missing ${pkg}; use xgc2-build-*-dev" >&2
+                  exit 1
+                fi
+              done
+              git config --global --add safe.directory /work
+              ./.xgc2/scripts/check_package_compliance.sh
+              ./.xgc2/scripts/build_deb.sh
+              dpkg -i ./.ci/debs/libxgc-state-machine-dev_*.deb
+              ./.xgc2/scripts/smoke_test_installed.sh
+            '
+
+      - name: Create release-train build manifest
+        run: |
+          python3 .xgc2/scripts/xgc2_artifact_manifest.py build \
+            --deb-dir .ci/debs \
+            --output-dir .ci/build-manifests \
+            --product xgc-state-machine \
+            --product-version "${XGC2_EXPECTED_VERSION}" \
+            --distribution "${{ matrix.distribution }}" \
+            --architecture "${{ matrix.arch }}" \
+            --source-sha "${XGC2_EXPECTED_SOURCE_SHA}" \
+            --ci-run-id "$GITHUB_RUN_ID" \
+            --ci-workflow "$GITHUB_WORKFLOW" \
+            --ci-workflow-ref "$GITHUB_WORKFLOW_REF"
+
+      - name: Upload deb artifacts
+        if: ${{ inputs.prepare_action == 'release' }}
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: libxgc-state-machine-dev-${{ matrix.distribution }}-${{ matrix.arch }}
+          path: |
+            .ci/debs/*.deb
+            .ci/build-manifests/*.json
+          if-no-files-found: error
+          retention-days: 14
+          include-hidden-files: true
