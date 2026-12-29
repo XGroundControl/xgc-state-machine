@@ -7,14 +7,18 @@ test -f /usr/include/state_machine/adt_machine.hpp
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 { cat "$root/NOTICE"; printf '\n'; cat "$root/LICENSE"; } |
   cmp - /usr/share/doc/libxgc-state-machine-dev/copyright
-test -f "/usr/lib/${multiarch}/cmake/xgc2_state_machine/xgc2_state_machineConfig.cmake"
-if compgen -G "/usr/lib/${multiarch}/libxgc2_state_machine.so*" >/dev/null; then
+test -f "/usr/lib/${multiarch}/cmake/xgc_state_machine/xgc_state_machineConfig.cmake"
+if compgen -G "/usr/lib/${multiarch}/libxgc_state_machine.so*" >/dev/null ||
+   compgen -G "/usr/lib/${multiarch}/libxgc2_state_machine.so*" >/dev/null; then
   echo "Retired state-machine library remains installed" >&2
   exit 1
 fi
 
-probe_dir="${XGC2_STATE_MACHINE_SMOKE_DIR:-$(mktemp -d -t xgc2-state-machine-smoke-XXXXXX)}"
+probe_dir="${XGC_STATE_MACHINE_SMOKE_DIR:-$(mktemp -d -t xgc-state-machine-smoke-XXXXXX)}"
 mkdir -p "${probe_dir}"
+if [[ -z "${XGC_STATE_MACHINE_SMOKE_DIR:-}" ]]; then
+  trap 'rm -rf -- "$probe_dir"' EXIT
+fi
 # Compile every installed public header alone and together; never a selected subset.
 mapfile -t public_headers < <(find /usr/include/state_machine -type f \
   \( -name '*.h' -o -name '*.hpp' -o -name '*.hh' -o -name '*.hxx' \) | sort)
@@ -29,17 +33,30 @@ done
 "${CXX:-c++}" -std=c++17 -pthread -fsyntax-only "${probe_dir}/surface.cpp"
 cat > "${probe_dir}/CMakeLists.txt" <<'CMAKE'
 cmake_minimum_required(VERSION 3.10)
-project(xgc2_state_machine_installed_probe LANGUAGES CXX)
+project(xgc_state_machine_installed_probe LANGUAGES CXX)
 set(CMAKE_CXX_STANDARD 11)
-find_package(xgc2_state_machine 0.2.0 REQUIRED CONFIG)
-get_target_property(kind xgc2_state_machine::state_machine TYPE)
+find_package(xgc2_state_machine QUIET CONFIG)
+if(xgc2_state_machine_FOUND)
+  message(FATAL_ERROR "A retired state machine package is discoverable")
+endif()
+find_package(xgc_state_machine 0.2.0 REQUIRED CONFIG)
+if(TARGET xgc_state_machine::workers OR TARGET Threads::Threads)
+  message(FATAL_ERROR "The standalone kernel must not load a worker runtime")
+endif()
+get_target_property(kind xgc_state_machine::state_machine TYPE)
 if(NOT kind STREQUAL "INTERFACE_LIBRARY")
   message(FATAL_ERROR "The kernel must be header-only")
 endif()
 add_executable(probe probe.cpp)
-target_link_libraries(probe PRIVATE xgc2_state_machine::state_machine)
-find_package(xgc2_state_machine 0.2.0 REQUIRED CONFIG COMPONENTS workers)
-foreach(target xgc2_state_machine::state_machine xgc2_state_machine::workers)
+target_link_libraries(probe PRIVATE xgc_state_machine::state_machine)
+find_package(xgc_state_machine 0.2.0 REQUIRED CONFIG COMPONENTS workers)
+if(TARGET xgc2_state_machine::state_machine OR TARGET xgc2_state_machine::workers)
+  message(FATAL_ERROR "A retired state machine target is visible")
+endif()
+if(NOT TARGET Threads::Threads)
+  message(FATAL_ERROR "The worker component must supply thread support")
+endif()
+foreach(target xgc_state_machine::state_machine xgc_state_machine::workers)
   foreach(property INTERFACE_INCLUDE_DIRECTORIES INTERFACE_LINK_LIBRARIES)
     get_target_property(value ${target} ${property})
     if("${value}" MATCHES "roscpp|rosgraph|/opt/ros|catkin")
@@ -47,11 +64,11 @@ foreach(target xgc2_state_machine::state_machine xgc2_state_machine::workers)
     endif()
   endforeach()
 endforeach()
-if(TARGET xgc2_state_machine::ros1 OR TARGET xgc2_state_machine::ros1_loop)
+if(TARGET xgc_state_machine::ros1 OR TARGET xgc_state_machine::ros1_loop)
   message(FATAL_ERROR "Retired ROS target remains exported")
 endif()
 add_executable(surface surface.cpp)
-target_link_libraries(surface PRIVATE xgc2_state_machine::workers)
+target_link_libraries(surface PRIVATE xgc_state_machine::workers)
 CMAKE
 cat > "${probe_dir}/probe.cpp" <<'CPP'
 #include <state_machine/adt_machine.hpp>

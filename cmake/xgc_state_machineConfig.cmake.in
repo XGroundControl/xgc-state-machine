@@ -1,0 +1,16 @@
+@PACKAGE_INIT@
+
+include("${CMAKE_CURRENT_LIST_DIR}/xgc_state_machineTargets.cmake")
+set(XGC_STATE_MACHINE_INCLUDE_DIRS "@PACKAGE_CMAKE_INSTALL_INCLUDEDIR@")
+set(XGC_STATE_MACHINE_LIBRARIES xgc_state_machine::state_machine)
+
+set(xgc_state_machine_core_FOUND TRUE)
+list(FIND xgc_state_machine_FIND_COMPONENTS "workers" _xgc_workers_component)
+if(NOT _xgc_workers_component EQUAL -1)
+  include(CMakeFindDependencyMacro)
+  find_dependency(Threads)
+  include("${CMAKE_CURRENT_LIST_DIR}/xgc_state_machineWorkersTargets.cmake")
+  set(xgc_state_machine_workers_FOUND TRUE)
+endif()
+unset(_xgc_workers_component)
+check_required_components(xgc_state_machine)

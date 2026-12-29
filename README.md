@@ -6,8 +6,8 @@ same-kind reentry, destroys the previous state's resources. The owner supplies
 time. The state machine has no background thread.
 
 ```cmake
-find_package(xgc2_state_machine 0.2.0 REQUIRED CONFIG)
-target_link_libraries(your_target PRIVATE xgc2_state_machine::state_machine)
+find_package(xgc_state_machine 0.2.0 REQUIRED CONFIG)
+target_link_libraries(your_target PRIVATE xgc_state_machine::state_machine)
 ```
 
 Include `<state_machine/adt_machine.hpp>`. The exported INTERFACE target supplies
@@ -18,6 +18,15 @@ commit point. States must have nonthrowing move construction and destruction.
 A parent may own a child `AdtMachine`. Transitions keep ownership local.
 
 ## Optional worker
+
+Request the workers component when using the asynchronous worker or owner wait loop.
+
+```cmake
+find_package(xgc_state_machine 0.2.0 REQUIRED CONFIG COMPONENTS workers)
+target_link_libraries(your_target PRIVATE xgc_state_machine::workers)
+```
+
+The workers target includes the kernel and the platform thread library.
 
 `AsyncWorker<Request, Result>` owns one compute thread. Start it before
 submitting work. It rejects submissions while busy and preserves the pending

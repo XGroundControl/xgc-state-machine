@@ -3,7 +3,7 @@
 set -euo pipefail
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-build_dir="${XGC2_STATE_MACHINE_QUALITY_BUILD_DIR:-${repo_root}/.ci/cpp-quality}"
+build_dir="${XGC_STATE_MACHINE_QUALITY_BUILD_DIR:-${repo_root}/.ci/cpp-quality}"
 
 cd "${repo_root}"
 

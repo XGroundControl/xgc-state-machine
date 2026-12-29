@@ -33,7 +33,7 @@ required_files=(
   NOTICE
   LICENSE
   CMakeLists.txt
-  cmake/xgc2_state_machineConfig.cmake.in
+  cmake/xgc_state_machineConfig.cmake.in
   include/state_machine/adt_machine.hpp
   include/state_machine/owner_loop.hpp
   include/state_machine/owner_schedule.hpp
@@ -61,7 +61,7 @@ grep -Fxq 'SPDX-License-Identifier: LicenseRef-XGC-NonCommercial-1.0' LICENSE
 grep -Fq 'LicenseRef-XGC-NonCommercial-1.0' NOTICE
 
 if grep -R "find_package(catkin\\|catkin_package\\|catkin_add_gtest" CMakeLists.txt cmake 2>/dev/null; then
-  echo "master system package branch must not use catkin." >&2
+  echo "The standalone C++ SDK cannot depend on catkin." >&2
   exit 1
 fi
 

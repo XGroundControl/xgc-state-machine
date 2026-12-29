@@ -14,13 +14,13 @@ name: State Machine
 ownership:
   paths:
   - /usr/include/state_machine
-  - /usr/lib/*/cmake/xgc2_state_machine
+  - /usr/lib/*/cmake/xgc_state_machine
 release:
   apt_versions:
-    bionic: 0.2.0-6~bionic
-    focal: 0.2.0-6~focal
-    jammy: 0.2.0-6~jammy
-    noble: 0.2.0-6~noble
+    bionic: 0.2.0-7~bionic
+    focal: 0.2.0-7~focal
+    jammy: 0.2.0-7~jammy
+    noble: 0.2.0-7~noble
   repository: XGroundControl/xgc-state-machine
   ref: main
 schema: xgc2.product.v1
@@ -31,14 +31,10 @@ usage:
     sudo apt install libxgc-state-machine-dev
 
     '
-  notes: 'CMake consumers should use find_package(xgc2_state_machine 0.2.0 REQUIRED CONFIG)
-
-    and link xgc2_state_machine::state_machine. The public include path remains
-
-    <state_machine/adt_machine.hpp>.
-
-    '
-  smoke_test: 'cmake --find-package -DNAME=xgc2_state_machine -DCOMPILER_ID=GNU -DLANGUAGE=CXX -DMODE=EXIST
-
-    '
-version: 0.2.0-6
+  notes: |
+    Use find_package(xgc_state_machine 0.2.0 REQUIRED CONFIG) and link
+    xgc_state_machine::state_machine for the C++17 kernel.
+    Request COMPONENTS workers and link xgc_state_machine::workers for thread support.
+    Include <state_machine/adt_machine.hpp>.
+  smoke_test: cmake --find-package -DNAME=xgc_state_machine -DCOMPILER_ID=GNU -DLANGUAGE=CXX -DMODE=EXIST
+version: 0.2.0-7
